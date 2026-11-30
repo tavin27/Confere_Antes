@@ -44,11 +44,11 @@ public class TwilioVoiceController {
             @Value("${triage.announce:false}") boolean announce,
             UserRepository users,
             AlertService alerts) {
-        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.replaceAll("/+$", "");
-        this.forwardTo = forwardTo;
-        this.userEmail = userEmail;
-        this.authToken = authToken;
-        this.streamToken = streamToken;
+        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim().replaceAll("/+$", "");
+        this.forwardTo = forwardTo == null ? "" : forwardTo.trim();
+        this.userEmail = userEmail == null ? "" : userEmail.trim();
+        this.authToken = authToken == null ? "" : authToken.trim();
+        this.streamToken = streamToken == null ? "" : streamToken.trim();
         this.announce = announce;
         this.users = users;
         this.alerts = alerts;
@@ -121,7 +121,13 @@ public class TwilioVoiceController {
         }
         try {
             Map<String, String> values = parameters.toSingleValueMap();
-            return new RequestValidator(authToken).validate(publicBaseUrl + "/voice", values, signature);
+            String expectedUrl = publicBaseUrl + "/voice";
+            boolean valid = new RequestValidator(authToken).validate(expectedUrl, values, signature);
+            if (!valid) {
+                logger.warn("Twilio signature mismatch: url={} tokenLength={} params={}",
+                        expectedUrl, authToken.length(), values.keySet());
+            }
+            return valid;
         } catch (RuntimeException exception) {
             logger.warn("Twilio request signature validation failed: {}", exception.getMessage());
             return false;
