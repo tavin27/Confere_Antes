@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,10 +54,22 @@ public class TwilioVoiceController {
         this.alerts = alerts;
     }
 
+    /** Public, secret-free probe to confirm that the Twilio webhook is deployed. */
+    @GetMapping(value = "/voice", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> voiceStatus() {
+        boolean configured = configurationReady();
+        return ResponseEntity.status(configured ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of(
+                        "endpoint", "/voice",
+                        "webhookMethod", "POST",
+                        "status", configured ? "ready" : "configuration_missing"));
+    }
+
     @PostMapping(value = "/voice", produces = MediaType.APPLICATION_XML_VALUE)
     public ResponseEntity<String> incomingCall(
             @RequestParam MultiValueMap<String, String> parameters,
             @RequestHeader(value = "X-Twilio-Signature", required = false) String signature) {
+        logger.info("Received Twilio voice webhook for call {}", parameters.getFirst("CallSid"));
         if (!configurationReady()) {
             logger.error("Twilio triage is not fully configured; incoming call rejected");
             return xmlResponse(HttpStatus.SERVICE_UNAVAILABLE,

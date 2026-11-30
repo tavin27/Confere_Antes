@@ -35,6 +35,7 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                                                 .requestMatchers(HttpMethod.POST, "/users").permitAll()
                                                 .requestMatchers(HttpMethod.POST, "/voice").permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/voice").permitAll()
                                                 .requestMatchers("/twilio/stream/**").permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/events").permitAll()
                                                 .anyRequest().authenticated())
