@@ -25,16 +25,29 @@ const SUGGESTIONS = [
 
 const SAFETY_TIP =
   "Enquanto isso: não instale aplicativos, não informe senhas, tokens ou códigos e confirme pelo número oficial do banco, que está no seu cartão.";
+const SIMULATED_CALL_PREFIX = "[TRANSCRICAO_DA_LIGACAO]\n";
+const SIMULATED_CALL_TRANSCRIPT = [
+  "Golpista: Olá, falo da central de segurança do Banco do Bradesco. Detectamos uma compra suspeita e precisamos proteger sua conta.",
+  "Usuário: Qual é o protocolo? Vou desligar e ligar para o número oficial do banco.",
+  "Golpista: Não desligue. Sua conta pode ser bloqueada em cinco minutos. Instale este aplicativo de acesso remoto para cancelar a compra.",
+  "Usuário: Não vou instalar aplicativo nem informar códigos. Vou verificar pelo aplicativo oficial.",
+  "Golpista: Então me diga o código que acabou de chegar por SMS para confirmar sua identidade.",
+].join("\n\n");
 
 let sequence = 0;
 const localId = () => `l${++sequence}`;
 
 function mapMessages(list) {
-  return list.map((message) => ({
-    id: `m${message.id}`,
-    from: message.source === "AUTOMATICO" ? "bot" : message.sender === "USUARIO" ? "user" : "contact",
-    text: message.content,
-  }));
+  return list.map((message) => {
+    const simulatedCall = message.content?.startsWith(SIMULATED_CALL_PREFIX);
+    const aiMessage = message.source === "AUTOMATICO" || message.sender === "AUTOMATICO";
+    return {
+      id: `m${message.id}`,
+      from: aiMessage ? "bot" : simulatedCall ? "contact" : message.sender === "USUARIO" ? "user" : "contact",
+      label: simulatedCall ? "Transcrição" : undefined,
+      text: simulatedCall ? message.content.slice(SIMULATED_CALL_PREFIX.length).trim() : message.content,
+    };
+  });
 }
 
 function needsAiReply(list) {
@@ -42,7 +55,7 @@ function needsAiReply(list) {
   let lastAiReply = -1;
   list.forEach((message, index) => {
     if (message.source !== "AUTOMATICO") lastIncomingMessage = index;
-    if (message.source === "AUTOMATICO") lastAiReply = index;
+    if (message.source === "AUTOMATICO" || message.sender === "AUTOMATICO") lastAiReply = index;
   });
   return lastIncomingMessage > lastAiReply;
 }
@@ -360,6 +373,56 @@ export default function Chat() {
     }
   }
 
+  async function simulateScamCall() {
+    if (busy || awaitingAi || pending || loading) return;
+    setBusy(true);
+    setError("");
+    setShowCallInstructions(false);
+
+    try {
+      const created = await alertsApi.create("LIGACAO", "Simulação educativa");
+      const transcript = `${SIMULATED_CALL_PREFIX}${SIMULATED_CALL_TRANSCRIPT}`;
+      createdHere.current = created.id;
+      setAlertId(created.id);
+      alertIdRef.current = created.id;
+      setMessages([{
+        id: localId(),
+        from: "contact",
+        label: "Transcrição simulada",
+        text: SIMULATED_CALL_TRANSCRIPT,
+      }]);
+      sessionsStore.upsert(user.email, {
+        id: created.id,
+        channel: "LIGACAO",
+        createdAt: created.createdAt,
+        preview: "Simulação de ligação suspeita",
+        score: null,
+      });
+      navigate(`/analisar/${created.id}`, { replace: true });
+
+      await alertsApi.sendMessage(created.id, transcript, "USUARIO");
+      if (isDemo) {
+        const score = 98;
+        const reply = "Esta conversa é fictícia. Ela apresenta sinais fortes de golpe: falsa central bancária, urgência, pedido para instalar aplicativo de acesso remoto e solicitação de código SMS. Não instale o aplicativo nem compartilhe o código; encerre o contato e confirme pelo canal oficial do banco.";
+        await alertsApi.sendMessage(created.id, reply, "AUTOMATICO");
+        setMessages((current) => [...current, {
+          id: localId(),
+          from: "bot",
+          text: reply,
+          score,
+        }]);
+        sessionsStore.upsert(user.email, { id: created.id, score });
+      } else {
+        setAwaitingAi(true);
+      }
+    } catch (err) {
+      setAwaitingAi(false);
+      setError(`Não foi possível analisar a simulação: ${err.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function submit(text, channel) {
     const content = text.trim();
     if (!content || busy || awaitingAi || pending || loading) return;
@@ -395,7 +458,7 @@ export default function Chat() {
         {loading && <p className="muted" role="status">Carregando conversa…</p>}
         {messages.map((m) => (
           <div key={m.id} className={`bubble bubble--${m.from}`}>
-            {m.from === "contact" && <span className="bubble__who">Contato</span>}
+            {m.from === "contact" && <span className="bubble__who">{m.label || "Contato"}</span>}
             {m.kind === "registered" ? (
               <>
                 {m.score !== null && m.score !== undefined ? (
@@ -442,6 +505,16 @@ export default function Chat() {
         <p className="chat-note">Nunca informe senha, token ou código neste chat.</p>
         {awaitingAi && <p className="muted" role="status">A IA está analisando sua mensagem...</p>}
         {error && <p className="error" role="alert">{error}</p>}
+        <button
+          type="button"
+          className="call-monitor"
+          disabled={loading || busy || awaitingAi || Boolean(pending)}
+          onClick={simulateScamCall}
+        >
+          <Icon name="phone" size={18} />
+          {busy ? "Preparando simulação..." : "Analisar ligação fictícia de golpe"}
+        </button>
+        <p className="muted" role="note">Demonstração: usa uma conversa predefinida; não inicia nem grava uma chamada real.</p>
         <button
           type="button"
           className="call-monitor"
