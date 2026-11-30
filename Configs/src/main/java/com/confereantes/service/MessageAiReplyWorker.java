@@ -18,6 +18,7 @@ import com.confereantes.repository.AlertRepository;
 import com.confereantes.repository.MessageRepository;
 import com.confereantes.rules.RuleEngine;
 import com.confereantes.rules.RuleResult;
+import com.confereantes.dto.MessageResponse;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -33,6 +34,7 @@ public class MessageAiReplyWorker {
     private final MlClassificationService mlClassificationService;
     private final RuleEngine ruleEngine;
     private final ObjectMapper objectMapper;
+    private final CallTriageEvents callTriageEvents;
 
     public MessageAiReplyWorker(
             MessageRepository messageRepository,
@@ -40,13 +42,15 @@ public class MessageAiReplyWorker {
             GeminiAiService geminiAiService,
             MlClassificationService mlClassificationService,
             RuleEngine ruleEngine,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            CallTriageEvents callTriageEvents) {
         this.messageRepository = messageRepository;
         this.alertRepository = alertRepository;
         this.geminiAiService = geminiAiService;
         this.mlClassificationService = mlClassificationService;
         this.ruleEngine = ruleEngine;
         this.objectMapper = objectMapper;
+        this.callTriageEvents = callTriageEvents;
     }
 
     @Async
@@ -140,7 +144,12 @@ public class MessageAiReplyWorker {
             aiMessage.setSender(MessageSender.CONTATO);
             aiMessage.setSource(MessageSource.AUTOMATICO);
 
-            messageRepository.save(aiMessage);
+            Message savedAiMessage = messageRepository.save(aiMessage);
+            alertRepository.findUserEmailById(alertId).ifPresent(email ->
+                    callTriageEvents.publish(email, "chat-message", java.util.Map.of(
+                            "alertId", alertId,
+                            "message", new MessageResponse(savedAiMessage.getId(), savedAiMessage.getContent(),
+                                    savedAiMessage.getSender(), savedAiMessage.getSource(), savedAiMessage.getCreatedAt()))));
 
             logger.info("Gemini reply saved for alert {}", alertId);
 

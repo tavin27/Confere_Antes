@@ -57,6 +57,23 @@ public class MessageService {
         return saved;
     }
 
+    @Transactional
+    public Message createCallTranscript(Long alertId, String userEmail, String content) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario nao encontrado"));
+        Alert alert = alertRepository.findByIdAndUserId(alertId, user.getId())
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Sessao nao encontrada"));
+
+        Message message = new Message();
+        message.setAlert(alert);
+        message.setContent(content);
+        message.setSender(MessageSender.CONTATO);
+        message.setSource(MessageSource.MANUAL);
+        Message saved = messageRepository.save(message);
+        eventPublisher.publishEvent(new UserMessageSubmittedEvent(alertId));
+        return saved;
+    }
+
     @Transactional(readOnly = true)
     public List<Message> getMessagesByAlert(Long alertId, String userEmail) {
         User user = userRepository.findByEmail(userEmail)

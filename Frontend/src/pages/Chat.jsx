@@ -35,13 +35,13 @@ function mapMessages(list) {
 }
 
 function needsAiReply(list) {
-  let lastUserMessage = -1;
+  let lastIncomingMessage = -1;
   let lastAiReply = -1;
   list.forEach((message, index) => {
-    if (message.sender === "USUARIO") lastUserMessage = index;
+    if (message.source !== "AUTOMATICO") lastIncomingMessage = index;
     if (message.source === "AUTOMATICO") lastAiReply = index;
   });
-  return lastUserMessage > lastAiReply;
+  return lastIncomingMessage > lastAiReply;
 }
 
 export default function Chat() {
@@ -349,6 +349,33 @@ export default function Chat() {
   }, [alertId, awaitingAi, busy, loading, user.email]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages, pending]);
+
+  useEffect(() => {
+    if (!alertId) return undefined;
+    const refreshCallChat = async (event) => {
+      if (Number(event.detail?.alertId) !== Number(alertId)) return;
+      try {
+        const list = await alertsApi.messages(alertId);
+        setMessages(mapMessages(list));
+        setAwaitingAi(needsAiReply(list));
+        if (!needsAiReply(list)) {
+          const alert = await alertsApi.get(alertId);
+          sessionsStore.upsert(user.email, { id: alertId, score: alert.overallRiskScore ?? null });
+        }
+      } catch (err) {
+        setError(err.message);
+      }
+    };
+    const onCallStarted = (event) => {
+      if (Number(event.detail?.alertId) === Number(alertId)) setAwaitingAi(true);
+    };
+    window.addEventListener("call-chat-message", refreshCallChat);
+    window.addEventListener("call-triage-started", onCallStarted);
+    return () => {
+      window.removeEventListener("call-chat-message", refreshCallChat);
+      window.removeEventListener("call-triage-started", onCallStarted);
+    };
+  }, [alertId, user.email]);
 
   const push = (message) => {
     const id = localId();

@@ -234,3 +234,13 @@ html[data-reduce-motion="true"] *::after {
 @media (prefers-reduced-motion: reduce) {
   html *, html *::before, html *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.call-triage-banner {
+  position: fixed; z-index: 50; left: 50%; bottom: max(78px, env(safe-area-inset-bottom));
+  transform: translateX(-50%); width: min(410px, calc(100vw - 24px));
+  padding: 14px 16px; border: 1px solid var(--line); border-left: 5px solid var(--red);
+  border-radius: 14px; background: var(--card); box-shadow: 0 8px 30px rgba(0, 0, 0, .2);
+}
+.call-triage-banner__title { display: flex; align-items: center; gap: 8px; font-size: .9rem; font-weight: 750; }
+.call-triage-banner p { margin-top: 5px; color: var(--ink); font-size: .85rem; line-height: 1.4; }
+.call-triage-banner small { display: block; margin-top: 7px; color: var(--muted); font-size: .72rem; }

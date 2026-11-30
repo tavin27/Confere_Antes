@@ -41,8 +41,8 @@ public class GeminiAiService {
     public GeminiAiService(
             @Value("${gemini.api-key:}") String apiKey,
             @Value("${gemini.base-url:https://generativelanguage.googleapis.com/v1beta}") String baseUrl,
-            @Value("${gemini.model:gemini-3.8-flash}") String model,
-            @Value("${gemini.chat-model:gemini-2.5-flash}") String chatModel,
+            @Value("${gemini.model:gemini-3.5-flash-lite}") String model,
+            @Value("${gemini.chat-model:gemini-3.5-flash-lite}") String chatModel,
             ObjectMapper objectMapper) {
         this.apiKey = apiKey;
         this.model = model;

@@ -20,6 +20,22 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: FORWARD_TO
+        sync: false
+      - key: TRIAGE_USER_EMAIL
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_STREAM_TOKEN
+        generateValue: true
+      - key: CHUNK_SECONDS
+        value: "10"
+      - key: ANNOUNCE
+        value: "true"
       - key: OPENROUTER_API_KEY
         sync: false
       - key: ML_SERVICE_URL

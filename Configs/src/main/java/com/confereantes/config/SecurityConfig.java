@@ -34,6 +34,9 @@ public class SecurityConfig {
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                                                 .requestMatchers(HttpMethod.POST, "/users").permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/voice").permitAll()
+                                                .requestMatchers("/twilio/stream/**").permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/events").permitAll()
                                                 .anyRequest().authenticated())
                                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
 

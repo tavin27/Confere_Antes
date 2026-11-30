@@ -61,6 +61,7 @@ export const alertsApi = {
     DEMO_MODE
       ? Promise.resolve(createDemoAlert(contactChannel, contactValue))
       : request("/alerts", { method: "POST", body: { contactChannel, contactValue: contactValue || undefined } }),
+  get: (alertId) => request(`/alerts/${alertId}`),
   messages: (alertId) => DEMO_MODE ? Promise.resolve(readDemoMessages(alertId)) : request(`/alerts/${alertId}/messages`),
   sendMessage: (alertId, content, sender = "USUARIO") =>
     DEMO_MODE

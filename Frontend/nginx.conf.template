@@ -10,6 +10,12 @@ server {
   # A API é servida no mesmo domínio em /api/ (sem CORS). O prefixo é removido.
   location /api/ {
     proxy_pass ${API_UPSTREAM}/;
+    # Serviços gratuitos podem levar cerca de um minuto para sair do estado suspenso.
+    proxy_connect_timeout 15s;
+    proxy_send_timeout 180s;
+    proxy_read_timeout 180s;
+    proxy_buffering off;
+    proxy_cache off;
     proxy_http_version 1.1;
     proxy_ssl_server_name on;
     proxy_set_header Host ${API_HOST};
