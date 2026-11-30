@@ -1,11 +1,12 @@
+
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import BottomNav from "../components/BottomNav.jsx";
 import Icon from "../components/Icon.jsx";
-import { DEMO_MODE } from "../config.js";
 import { RiskChip, RiskMeter } from "../components/Risk.jsx";
 import { alertsApi } from "../lib/api.js";
+import { hasEmergencyKeywords } from "../lib/emergency.js";
 import { truncate } from "../lib/format.js";
 import { CHANNELS } from "../lib/risk.js";
 import { sessionsStore } from "../lib/storage.js";
@@ -15,11 +16,13 @@ const GREETING = {
   from: "bot",
   text: "Oi! Conte o que aconteceu: quem entrou em contato, por qual canal e o que pediram. Não precisa de dados pessoais.",
 };
+
 const SUGGESTIONS = [
   { text: "Ligaram dizendo que sou do banco e pediram para instalar um aplicativo", channel: "LIGACAO" },
   { text: "Recebi um link no WhatsApp sobre uma compra que não fiz", channel: "WHATSAPP" },
   { text: "Pediram o código que chegou por SMS", channel: "SMS" },
 ];
+
 const SAFETY_TIP =
   "Enquanto isso: não instale aplicativos, não informe senhas, tokens ou códigos e confirme pelo número oficial do banco, que está no seu cartão.";
 
@@ -47,7 +50,7 @@ function needsAiReply(list) {
 export default function Chat() {
   const { alertId: param } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isDemo } = useAuth();
 
   const [alertId, setAlertId] = useState(param ? Number(param) : null);
   const [messages, setMessages] = useState(param ? [] : [GREETING]);
@@ -61,7 +64,9 @@ export default function Chat() {
   const [voiceSupported, setVoiceSupported] = useState(true);
   const [interimText, setInterimText] = useState("");
   const [callMode, setCallMode] = useState(false);
+  const [showEmergencyPrompt, setShowEmergencyPrompt] = useState(false);
   const recognitionRef = useRef(null);
+  const emergencyDialogRef = useRef(null);
   const createdHere = useRef(null);
   const endRef = useRef(null);
 
@@ -138,15 +143,27 @@ export default function Chat() {
       }
     };
 
+    // Diagnóstico temporário dos erros de reconhecimento
     recognition.onerror = (event) => {
       clearTimeout(silenceTimeout);
-      // aborted: stop() chamado enquanto a instância inicializava — onend dispara logo após e reinicia
+
+      console.warn("[Confere Antes] Erro no reconhecimento:", {
+        error: event.error,
+        isCallMode,
+        callModeActive: callModeRef.current,
+      });
+
       if (event.error === "aborted") return;
-      // no-speech em modo ligação é normal (silêncio entre frases), não encerra
-      if (isCallMode && event.error === "no-speech") return;
+
+      if (isCallMode && event.error === "no-speech") {
+        setError("Diagnóstico: navegador não detectou voz durante a ligação.");
+        return;
+      }
+
       listeningRef.current = false;
       setListening(false);
       setInterimText("");
+
       if (event.error !== "no-speech" && event.error !== "network") {
         setError(`Erro na captura de voz: ${event.error}`);
       }
@@ -332,12 +349,12 @@ export default function Chat() {
           if (!cancelled) setAwaitingAi(false);
         } else if (attempts >= maxAttempts) {
           setAwaitingAi(false);
-          setError("A IA ainda nÃ£o respondeu. Tente novamente mais tarde ou confira os logs do backend.");
+          setError("A IA ainda não respondeu. Tente novamente mais tarde ou confira os logs do backend.");
         }
       } catch {
         if (!cancelled && attempts >= maxAttempts) {
           setAwaitingAi(false);
-          setError("NÃ£o foi possÃ­vel obter a resposta da IA. Confira a conexÃ£o e os logs do backend.");
+          setError("Não foi possível obter a resposta da IA. Confira a conexão e os logs do backend.");
         }
       }
     };
@@ -351,6 +368,7 @@ export default function Chat() {
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages, pending]);
 
   useEffect(() => {
+<<<<<<< HEAD
     if (!alertId) return undefined;
     const refreshCallChat = async (event) => {
       if (Number(event.detail?.alertId) !== Number(alertId)) return;
@@ -376,6 +394,13 @@ export default function Chat() {
       window.removeEventListener("call-triage-started", onCallStarted);
     };
   }, [alertId, user.email]);
+=======
+    const dialog = emergencyDialogRef.current;
+    if (!dialog) return;
+    if (showEmergencyPrompt && !dialog.open) dialog.showModal();
+    else if (!showEmergencyPrompt && dialog.open) dialog.close();
+  }, [showEmergencyPrompt]);
+>>>>>>> 2d91ed2b5709f77c86593d84ea6931dfea9f1b27
 
   const push = (message) => {
     const id = localId();
@@ -439,6 +464,7 @@ export default function Chat() {
   function submit(text, channel) {
     const content = text.trim();
     if (!content || busy || awaitingAi || pending || loading) return;
+    if (hasEmergencyKeywords(content)) setShowEmergencyPrompt(true);
     if (alertId) return sendMessage(content);
     if (channel) return startSession(channel, content);
     // Sem canal ainda: mostra o relato e pergunta por onde chegou.
@@ -466,7 +492,7 @@ export default function Chat() {
       </header>
 
       <div className="chat-body" id="main-content" tabIndex="-1" role="log" aria-live="polite" aria-label="Conversa">
-        {DEMO_MODE && <p className="notice small" role="status">Demonstração local: a conversa e a análise são simuladas.</p>}
+        {isDemo && <p className="notice small" role="status">Demonstração: a conversa e a análise são simuladas.</p>}
         {loading && <p className="muted" role="status">Carregando conversa…</p>}
         {messages.map((m) => (
           <div key={m.id} className={`bubble bubble--${m.from}`}>
@@ -561,6 +587,29 @@ export default function Chat() {
         </form>
         {listening && !callMode && <p className="muted" role="status">🎙️ Ouvindo… fale claramente. Toque no microfone para parar.</p>}
       </div>
+      <dialog
+        ref={emergencyDialogRef}
+        className="emergency-dialog"
+        aria-labelledby="emergency-dialog-title"
+        aria-describedby="emergency-dialog-description"
+        onCancel={() => setShowEmergencyPrompt(false)}
+        onClose={() => setShowEmergencyPrompt(false)}
+      >
+        <h2 id="emergency-dialog-title">Você ou alguém está em perigo agora?</h2>
+        <p id="emergency-dialog-description" className="emergency-dialog__message">
+          Algumas palavras podem indicar uma situação de risco. Se você ou outra pessoa estiver em perigo imediato,
+          ligue para a Polícia Militar pelo 190. Este aviso não substitui atendimento de emergência.
+        </p>
+        <div className="emergency-dialog__actions">
+          <a href="tel:190" className="btn">
+            <Icon name="phone" size={20} />
+            Ligar para 190
+          </a>
+          <button type="button" className="btn btn--outline" onClick={() => setShowEmergencyPrompt(false)}>
+            Continuar análise
+          </button>
+        </div>
+      </dialog>
       <BottomNav />
     </div>
   );
