@@ -117,19 +117,24 @@ public class TwilioVoiceController {
 
     private boolean isValidTwilioRequest(MultiValueMap<String, String> parameters, String signature) {
         if (signature == null || signature.isBlank()) {
+            logger.warn("Twilio signature header missing or blank");
             return false;
         }
         try {
             Map<String, String> values = parameters.toSingleValueMap();
             String expectedUrl = publicBaseUrl + "/voice";
+            logger.info("Validating Twilio request: url={} signatureLength={} paramsCount={}",
+                    expectedUrl, signature.length(), values.size());
             boolean valid = new RequestValidator(authToken).validate(expectedUrl, values, signature);
             if (!valid) {
-                logger.warn("Twilio signature mismatch: url={} tokenLength={} params={}",
-                        expectedUrl, authToken.length(), values.keySet());
+                logger.warn("Twilio signature mismatch: url={} tokenLength={} signatureLength={} params={}",
+                        expectedUrl, authToken.length(), signature.length(), values.keySet());
+            } else {
+                logger.info("Twilio signature validation SUCCESS");
             }
             return valid;
         } catch (RuntimeException exception) {
-            logger.warn("Twilio request signature validation failed: {}", exception.getMessage());
+            logger.warn("Twilio request signature validation failed: {}", exception.getMessage(), exception);
             return false;
         }
     }
