@@ -63,7 +63,7 @@ export default function Chat() {
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(true);
   const [interimText, setInterimText] = useState("");
-  const [callMode, setCallMode] = useState(false);
+  const [showCallInstructions, setShowCallInstructions] = useState(false);
   const [showEmergencyPrompt, setShowEmergencyPrompt] = useState(false);
   const recognitionRef = useRef(null);
   const emergencyDialogRef = useRef(null);
@@ -74,7 +74,6 @@ export default function Chat() {
   const draftRef = useRef("");
   useEffect(() => { draftRef.current = draft; }, [draft]);
   const listeningRef = useRef(false);
-  const callModeRef = useRef(false);
   const alertIdRef = useRef(null);
   const busyRef = useRef(false);
   const pendingRef = useRef(null);
@@ -93,20 +92,19 @@ export default function Chat() {
     }
   }, []);
 
-  function createAndStartRecognition(isCallMode = false) {
+  function createAndStartRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return;
 
     // Sempre criar nova instância: SpeechRecognition não pode ser .start()ada após onend disparar
     const recognition = new SpeechRecognition();
     recognition.lang = "pt-BR";
-    recognition.continuous = isCallMode; // contínuo no modo ligação
+    recognition.continuous = false;
     recognition.interimResults = true; // Habilita feedback em tempo real
     recognition.maxAlternatives = 1;
 
     let silenceTimeout;
     const resetSilenceTimeout = () => {
-      if (isCallMode) return; // modo ligação não tem timeout de silêncio
       clearTimeout(silenceTimeout);
       silenceTimeout = setTimeout(() => {
         if (listeningRef.current) recognition.stop();
@@ -116,11 +114,11 @@ export default function Chat() {
     recognition.onstart = () => {
       listeningRef.current = true;
       setListening(true);
-      if (!isCallMode) resetSilenceTimeout();
+      resetSilenceTimeout();
     };
 
     recognition.onresult = (event) => {
-      if (!isCallMode) resetSilenceTimeout();
+      resetSilenceTimeout();
       let finalText = "";
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -132,33 +130,15 @@ export default function Chat() {
       }
       if (finalText) {
         setInterimText("");
-        if (isCallMode) {
-          // Modo ligação: envia cada frase final imediatamente
-          sendCallSentence(finalText.trim());
-        } else {
-          setDraft((prev) => prev.trim() ? `${prev.trim()} ${finalText}` : finalText);
-        }
+        setDraft((prev) => prev.trim() ? `${prev.trim()} ${finalText}` : finalText);
       } else if (interim) {
         setInterimText(interim);
       }
     };
 
-    // Diagnóstico temporário dos erros de reconhecimento
     recognition.onerror = (event) => {
       clearTimeout(silenceTimeout);
-
-      console.warn("[Confere Antes] Erro no reconhecimento:", {
-        error: event.error,
-        isCallMode,
-        callModeActive: callModeRef.current,
-      });
-
       if (event.error === "aborted") return;
-
-      if (isCallMode && event.error === "no-speech") {
-        setError("Diagnóstico: navegador não detectou voz durante a ligação.");
-        return;
-      }
 
       listeningRef.current = false;
       setListening(false);
@@ -172,14 +152,6 @@ export default function Chat() {
     recognition.onend = () => {
       clearTimeout(silenceTimeout);
       setInterimText("");
-      if (isCallMode && callModeRef.current) {
-        // Modo ligação: browsers mobile encerram mesmo com continuous=true;
-        // reinicia automaticamente enquanto o modo estiver ativo
-        setTimeout(() => {
-          if (callModeRef.current) createAndStartRecognition(true);
-        }, 300);
-        return;
-      }
       listeningRef.current = false;
       setListening(false);
       // Auto-submit no modo normal
@@ -198,79 +170,7 @@ export default function Chat() {
       recognitionRef.current?.stop();
     } else {
       setError("");
-      createAndStartRecognition(false);
-    }
-  }
-
-  function toggleCallMode() {
-    if (callMode) {
-      // Encerrar modo ligação
-      callModeRef.current = false;
-      setCallMode(false);
-      recognitionRef.current?.stop();
-      listeningRef.current = false;
-      setListening(false);
-      setInterimText("");
-    } else {
-      setError("");
-      callModeRef.current = true;
-      setCallMode(true);
-      // Se ainda não tem sessão, abre automaticamente com canal LIGACAO
-      if (!alertIdRef.current) {
-        startCallSession();
-      } else {
-        createAndStartRecognition(true);
-      }
-    }
-  }
-
-  async function startCallSession() {
-    setBusy(true);
-    busyRef.current = true;
-    setError("");
-    let created;
-    try {
-      created = await alertsApi.create("LIGACAO");
-    } catch (err) {
-      setError(err.message);
-      callModeRef.current = false;
-      setCallMode(false);
-      setBusy(false);
-      busyRef.current = false;
-      return;
-    }
-    const score = created.overallRiskScore ?? null;
-    createdHere.current = created.id;
-    setAlertId(created.id);
-    alertIdRef.current = created.id;
-    sessionsStore.upsert(user.email, {
-      id: created.id, channel: "LIGACAO", createdAt: created.createdAt, preview: "Monitoramento de ligação", score,
-    });
-    navigate(`/analisar/${created.id}`, { replace: true });
-    setBusy(false);
-    busyRef.current = false;
-    createAndStartRecognition(true);
-  }
-
-  async function sendCallSentence(text) {
-    if (!text || busyRef.current || awaitingAiRef.current || pendingRef.current) return;
-    const id = alertIdRef.current;
-    if (!id) return;
-    busyRef.current = true;
-    setBusy(true);
-    setError("");
-    const bubbleId = localId();
-    setMessages((list) => [...list, { id: bubbleId, from: "user", text }]);
-    try {
-      await alertsApi.sendMessage(id, text);
-      awaitingAiRef.current = true;
-      setAwaitingAi(true);
-    } catch (err) {
-      setMessages((list) => list.filter((m) => m.id !== bubbleId));
-      setError(err.message);
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
+      createAndStartRecognition();
     }
   }
 
@@ -542,28 +442,24 @@ export default function Chat() {
         <p className="chat-note">Nunca informe senha, token ou código neste chat.</p>
         {awaitingAi && <p className="muted" role="status">A IA está analisando sua mensagem...</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        {voiceSupported && (
-          <button
-            type="button"
-            className={`call-monitor${callMode ? " call-monitor--active" : ""}`}
-            aria-label={callMode ? "Parar monitoramento da ligação" : "Monitorar ligação ao vivo"}
-            aria-pressed={callMode}
-            disabled={loading || Boolean(pending)}
-            onClick={toggleCallMode}
-          >
-            <Icon name="mic" size={18} />
-            {callMode ? "Parar monitoramento" : "📞 Monitorar ligação ao vivo"}
-            {callMode && <span className="mic__pulse" aria-hidden="true" />}
-          </button>
-        )}
-        {callMode && (
-          <p className="call-monitor__status" role="status">
-            🔴 Monitorando ao vivo — coloque no viva-voz e fale
-            {interimText && <span className="call-monitor__interim"> "{interimText}"</span>}
-          </p>
+        <button
+          type="button"
+          className="call-monitor"
+          aria-expanded={showCallInstructions}
+          aria-controls="twilio-call-instructions"
+          disabled={loading || Boolean(pending)}
+          onClick={() => setShowCallInstructions((visible) => !visible)}
+        >
+          <Icon name="phone" size={18} />
+          {showCallInstructions ? "Ocultar instruções da ligação" : "Como monitorar uma ligação via Twilio"}
+        </button>
+        {showCallInstructions && (
+          <div className="call-monitor__status" id="twilio-call-instructions" role="status">
+            <strong>Esta função não usa o microfone do navegador.</strong> Deixe o app aberto e conectado à sua conta; ligue para o número Twilio configurado usando outro telefone. A chamada será encaminhada ao destino configurado e a transcrição/resposta da IA aparecerá nesta conversa.
+          </div>
         )}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(draft); }}>
-          {voiceSupported && !callMode && (
+          {voiceSupported && (
             <button
               type="button"
               className={`mic${listening ? " mic--active" : ""}`}
@@ -577,14 +473,14 @@ export default function Chat() {
             </button>
           )}
           <input value={interimText || draft} onChange={(e) => { setDraft(e.target.value); setInterimText(""); }} maxLength={10000}
-            aria-label="Descreva o alerta" disabled={Boolean(pending) || loading || awaitingAi || callMode}
+            aria-label="Descreva o alerta" disabled={Boolean(pending) || loading || awaitingAi}
             className={interimText ? "input--interim" : undefined}
-            placeholder={callMode ? "Transcrevendo ao vivo…" : listening ? "Ouvindo… fale agora" : pending ? "Escolha o canal acima" : "Descreva o alerta: quem ligou, o que pediu…"} />
-          <button className="send" aria-label="Enviar" disabled={!draft.trim() || busy || awaitingAi || Boolean(pending) || loading || callMode}>
+            placeholder={listening ? "Ouvindo… fale agora" : pending ? "Escolha o canal acima" : "Descreva o alerta: quem ligou, o que pediu…"} />
+          <button className="send" aria-label="Enviar" disabled={!draft.trim() || busy || awaitingAi || Boolean(pending) || loading}>
             <Icon name="send" size={22} />
           </button>
         </form>
-        {listening && !callMode && <p className="muted" role="status">🎙️ Ouvindo… fale claramente. Toque no microfone para parar.</p>}
+        {listening && <p className="muted" role="status">🎙️ Ouvindo… fale claramente. Toque no microfone para parar.</p>}
       </div>
       <dialog
         ref={emergencyDialogRef}
