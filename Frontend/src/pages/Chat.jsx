@@ -368,7 +368,6 @@ export default function Chat() {
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages, pending]);
 
   useEffect(() => {
-<<<<<<< HEAD
     if (!alertId) return undefined;
     const refreshCallChat = async (event) => {
       if (Number(event.detail?.alertId) !== Number(alertId)) return;
@@ -394,13 +393,13 @@ export default function Chat() {
       window.removeEventListener("call-triage-started", onCallStarted);
     };
   }, [alertId, user.email]);
-=======
+
+  useEffect(() => {
     const dialog = emergencyDialogRef.current;
     if (!dialog) return;
     if (showEmergencyPrompt && !dialog.open) dialog.showModal();
     else if (!showEmergencyPrompt && dialog.open) dialog.close();
   }, [showEmergencyPrompt]);
->>>>>>> 2d91ed2b5709f77c86593d84ea6931dfea9f1b27
 
   const push = (message) => {
     const id = localId();

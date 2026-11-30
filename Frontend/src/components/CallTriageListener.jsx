@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { API_BASE, DEMO_MODE } from "../config.js";
+import { API_BASE, DEMO_ENABLED } from "../config.js";
 import { request } from "../lib/http.js";
 
 function describeAnalysis(result) {
@@ -21,7 +21,7 @@ export default function CallTriageListener() {
   const [streamError, setStreamError] = useState("");
 
   useEffect(() => {
-    if (DEMO_MODE || status !== "authenticated" || !user?.email) return undefined;
+    if (DEMO_ENABLED || status !== "authenticated" || !user?.email) return undefined;
     let stopped = false;
     let source = null;
     let reconnectTimer = null;
