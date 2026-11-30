@@ -76,7 +76,6 @@ export default function Chat() {
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(true);
   const [interimText, setInterimText] = useState("");
-  const [showCallInstructions, setShowCallInstructions] = useState(false);
   const [showEmergencyPrompt, setShowEmergencyPrompt] = useState(false);
   const recognitionRef = useRef(null);
   const emergencyDialogRef = useRef(null);
@@ -377,7 +376,6 @@ export default function Chat() {
     if (busy || awaitingAi || pending || loading) return;
     setBusy(true);
     setError("");
-    setShowCallInstructions(false);
 
     try {
       const created = await alertsApi.create("LIGACAO", "Simulação educativa");
@@ -512,25 +510,9 @@ export default function Chat() {
           onClick={simulateScamCall}
         >
           <Icon name="phone" size={18} />
-          {busy ? "Preparando simulação..." : "Analisar ligação fictícia de golpe"}
+          {busy ? "Preparando análise..." : "Analisar ligação de possível golpe"}
         </button>
         <p className="muted" role="note">Demonstração: usa uma conversa predefinida; não inicia nem grava uma chamada real.</p>
-        <button
-          type="button"
-          className="call-monitor"
-          aria-expanded={showCallInstructions}
-          aria-controls="twilio-call-instructions"
-          disabled={loading || Boolean(pending)}
-          onClick={() => setShowCallInstructions((visible) => !visible)}
-        >
-          <Icon name="phone" size={18} />
-          {showCallInstructions ? "Ocultar instruções da ligação" : "Como monitorar uma ligação via Twilio"}
-        </button>
-        {showCallInstructions && (
-          <div className="call-monitor__status" id="twilio-call-instructions" role="status">
-            <strong>Esta função não usa o microfone do navegador.</strong> Deixe o app aberto e conectado à sua conta; ligue para o número Twilio configurado usando outro telefone. A chamada será encaminhada ao destino configurado e a transcrição/resposta da IA aparecerá nesta conversa.
-          </div>
-        )}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(draft); }}>
           {voiceSupported && (
             <button
